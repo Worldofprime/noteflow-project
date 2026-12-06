@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NoteFlow — 3-Tier Cloud Notes Manager</title>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --input-bg: #ffffff;
+            --pinned-bg: #fffbeb;
+        }
+        body.dark {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --border: #334155;
+            --input-bg: #0f172a;
+            --pinned-bg: #292524;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { margin: 0; background: var(--bg); color: var(--text); transition: background 0.2s, color 0.2s; }
+        
+        /* Navbar */
+        header {
+            background: #1e1b4b; color: white; padding: 16px 32px;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15); flex-wrap: wrap; gap: 10px;
+        }
+        header h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.5px; }
+        .header-right { display: flex; align-items: center; gap: 12px; }
+        .stats-badge { background: rgba(255,255,255,0.15); padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; }
+        .theme-btn {
+            background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.25);
+            padding: 6px 12px; border-radius: 20px; cursor: pointer; font-size: 0.85rem;
+        }
+        .theme-btn:hover { background: rgba(255,255,255,0.25); }
+
+        /* Layout */
+        .container {
+            max-width: 1180px; margin: 30px auto; padding: 0 20px;
+            display: grid; grid-template-columns: 350px 1fr; gap: 28px;
+        }
+        @media (max-width: 850px) { .container { grid-template-columns: 1fr; } }
+
+        /* Left Form Panel */
+        .editor-card {
+            background: var(--card); padding: 22px; border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.06); height: fit-content;
+            border: 1px solid var(--border);
+        }
+        .editor-card h2 { margin-top: 0; font-size: 1.1rem; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-top: 12px; }
+        input, select, textarea {
+            width: 100%; padding: 10px 12px; margin-top: 5px; background: var(--input-bg);
+            color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem;
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+        .char-count { text-align: right; font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+        .btn-primary {
+            width: 100%; margin-top: 14px; padding: 12px; background: var(--primary);
+            color: white; border: none; border-radius: 8px; font-weight: 600;
+            cursor: pointer; font-size: 0.95rem; transition: 0.2s;
+        }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-cancel {
+            width: 100%; margin-top: 8px; padding: 9px; background: #475569;
+            color: white; border: none; border-radius: 8px; cursor: pointer; display: none;
+        }
+
+        /* Right Toolbar & Grid */
+        .toolbar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .search-input { flex: 1; min-width: 180px; margin-top: 0; }
+        .filter-select { width: 155px; margin-top: 0; }
+
+        .notes-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px;
+        }
+        .note-card {
+            background: var(--card); border-radius: 12px; padding: 18px;
+            border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+            display: flex; flex-direction: column; justify-content: space-between;
+            transition: transform 0.15s;
+        }
+        .note-card:hover { transform: translateY(-2px); }
+        .note-card.pinned { border-top: 4px solid #f59e0b; background: var(--pinned-bg); }
+
+        .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .tag {
+            font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 12px;
+            text-transform: uppercase; letter-spacing: 0.4px;
+        }
+        .tag-University { background: #dbeafe; color: #1e40af; }
+        .tag-Work { background: #dcfce7; color: #166534; }
+        .tag-Personal { background: #f3e8ff; color: #6b21a8; }
+        .tag-Urgent { background: #fee2e2; color: #991b1b; }
+
+        .pin-btn {
+            background: none; border: none; cursor: pointer; font-size: 0.85rem;
+            color: var(--muted); font-weight: 600;
+        }
+        .pin-btn.active { color: #d97706; }
+
+        .note-card h3 { margin: 0 0 8px 0; font-size: 1.08rem; }
+        .note-card p { margin: 0 0 16px 0; color: var(--muted); font-size: 0.92rem; line-height: 1.5; white-space: pre-wrap; }
+
+        .card-footer {
+            border-top: 1px solid var(--border); padding-top: 10px;
+            display: flex; justify-content: space-between; align-items: center; gap: 6px;
+        }
+        .timestamp { font-size: 0.72rem; color: var(--muted); }
+        .actions { display: flex; gap: 5px; }
+        .actions button {
+            padding: 5px 9px; border: none; border-radius: 6px; font-size: 0.78rem;
+            font-weight: 600; cursor: pointer;
+        }
+        .btn-dl { background: #e2e8f0; color: #1e293b; }
+        .btn-edit { background: #e0e7ff; color: #3730a3; }
+        .btn-del { background: #fee2e2; color: #b91c1c; }
+        .empty-state { text-align: center; padding: 50px; color: var(--muted); grid-column: 1 / -1; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>NoteFlow Workspace <span style="font-size:0.75rem; font-weight:400; opacity:0.8;">(SQLite + Flask)</span></h1>
+    <div class="header-right">
+        <div class="stats-badge" id="statsBadge">0 Notes</div>
+        <button class="theme-btn" onclick="toggleTheme()" id="themeBtn">Dark Mode</button>
+    </div>
+</header>
+
+<div class="container">
+    <!-- Left Editor -->
+    <div class="editor-card">
+        <h2 id="formHeading">Create New Note</h2>
+        <label>Title</label>
+        <input type="text" id="noteTitle" placeholder="e.g., Software Architecture Notes">
+        
+        <label>Category</label>
+        <select id="noteCategory">
+            <option value="University">University</option>
+            <option value="Work">Work</option>
+            <option value="Personal">Personal</option>
+            <option value="Urgent">Urgent</option>
+        </select>
+
+        <label>Content</label>
+        <textarea id="noteContent" rows="6" placeholder="Write detailed notes here..." oninput="updateCounter()"></textarea>
+        <div class="char-count" id="charCount">0 words • 0 characters</div>
+        
+        <button class="btn-primary" onclick="saveNote()" id="submitBtn">+ Save Note</button>
+        <button class="btn-cancel" onclick="resetForm()" id="cancelBtn">Cancel Edit</button>
+    </div>
+
+    <!-- Right Notes Display -->
+    <div>
+        <div class="toolbar">
+            <input type="text" id="searchInput" class="search-input" placeholder="Search notes by title or keyword..." onkeyup="renderNotes()">
+            <select id="filterCategory" class="filter-select" onchange="renderNotes()">
+                <option value="ALL">All Categories</option>
+                <option value="University">University</option>
+                <option value="Work">Work</option>
+                <option value="Personal">Personal</option>
+                <option value="Urgent">Urgent</option>
+            </select>
+            <select id="sortOrder" class="filter-select" onchange="fetchNotes()">
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+            </select>
+        </div>
+
+        <div class="notes-grid" id="notesGrid"></div>
+    </div>
+</div>
+
+<script>
+    let allNotes = [];
+    let editingId = null;
+
+    // Load saved theme
+    if (localStorage.getItem('theme') === 'dark') {
+        document.body.classList.add('dark');
+        document.getElementById('themeBtn').innerText = 'Light Mode';
+    }
+
+    function toggleTheme() {
+        document.body.classList.toggle('dark');
+        const isDark = document.body.classList.contains('dark');
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        document.getElementById('themeBtn').innerText = isDark ? 'Light Mode' : 'Dark Mode';
+    }
+
+    function updateCounter() {
+        const text = document.getElementById('noteContent').value.trim();
+        const words = text ? text.split(/\s+/).length : 0;
+        document.getElementById('charCount').innerText = `${words} words • ${text.length} characters`;
+    }
+
+    async function fetchNotes() {
+        const sort = document.getElementById('sortOrder').value;
+        const res = await fetch(`/api/notes?sort=${sort}`);
+        allNotes = await res.json();
+        document.getElementById('statsBadge').innerText = `${allNotes.length} Total Notes`;
+        renderNotes();
+    }
+
+    function renderNotes() {
+        const query = document.getElementById('searchInput').value.toLowerCase();
+        const categoryFilter = document.getElementById('filterCategory').value;
+        const grid = document.getElementById('notesGrid');
+
+        const filtered = allNotes.filter(n => {
+            const matchesText = n.title.toLowerCase().includes(query) || n.content.toLowerCase().includes(query);
+            const matchesCat = categoryFilter === 'ALL' || n.category === categoryFilter;
+            return matchesText && matchesCat;
+        });
+
+        if (filtered.length === 0) {
+            grid.innerHTML = `<div class="empty-state">No notes found. Create one on the left!</div>`;
+            return;
+        }
+
+        grid.innerHTML = filtered.map(note => `
+            <div class="note-card ${note.pinned ? 'pinned' : ''}">
+                <div>
+                    <div class="card-top">
+                        <span class="tag tag-${note.category || 'University'}">${note.category || 'University'}</span>
+                        <button class="pin-btn ${note.pinned ? 'active' : ''}" onclick="togglePin(${note.id}, ${!note.pinned})">
+                            ${note.pinned ? '📌 Pinned' : '📍 Pin'}
+                        </button>
+                    </div>
+                    <h3>${escapeHtml(note.title)}</h3>
+                    <p>${escapeHtml(note.content)}</p>
+                </div>
+                <div class="card-footer">
+                    <span class="timestamp">${note.updated_at}</span>
+                    <div class="actions">
+                        <button class="btn-dl" title="Download .txt" onclick="downloadNote(${note.id})">↓</button>
+                        <button class="btn-edit" onclick="startEdit(${note.id})">Edit</button>
+                        <button class="btn-del" onclick="deleteNote(${note.id})">Delete</button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    async function saveNote() {
+        const title = document.getElementById('noteTitle').value.trim();
+        const category = document.getElementById('noteCategory').value;
+        const content = document.getElementById('noteContent').value.trim();
+        if (!title || !content) return alert('Please enter both a title and content.');
+
+        if (editingId) {
+            await fetch(`/api/notes/${editingId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, category, content })
+            });
+        } else {
+            await fetch('/api/notes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, category, content })
+            });
+        }
+        resetForm();
+        fetchNotes();
+    }
+
+    function startEdit(id) {
+        const note = allNotes.find(n => n.id === id);
+        if (!note) return;
+        editingId = id;
+        document.getElementById('formHeading').innerText = 'Edit Note';
+        document.getElementById('noteTitle').value = note.title;
+        document.getElementById('noteCategory').value = note.category;
+        document.getElementById('noteContent').value = note.content;
+        document.getElementById('submitBtn').innerText = 'Update Note';
+        document.getElementById('cancelBtn').style.display = 'block';
+        updateCounter();
+    }
+
+    function resetForm() {
+        editingId = null;
+        document.getElementById('formHeading').innerText = 'Create New Note';
+        document.getElementById('noteTitle').value = '';
+        document.getElementById('noteContent').value = '';
+        document.getElementById('submitBtn').innerText = '+ Save Note';
+        document.getElementById('cancelBtn').style.display = 'none';
+        updateCounter();
+    }
+
+    async function togglePin(id, pinnedState) {
+        await fetch(`/api/notes/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pinned: pinnedState })
+        });
+        fetchNotes();
+    }
+
+    async function deleteNote(id) {
+        if (!confirm('Delete this note?')) return;
+        await fetch(`/api/notes/${id}`, { method: 'DELETE' });
+        fetchNotes();
+    }
+
+    function downloadNote(id) {
+        const note = allNotes.find(n => n.id === id);
+        if (!note) return;
+        const text = `Title: ${note.title}\nCategory: ${note.category}\nUpdated: ${note.updated_at}\n${'-'.repeat(40)}\n\n${note.content}`;
+        const blob = new Blob([text], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${note.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.txt`;
+        a.click();
+    }
+
+    function escapeHtml(text) {
+        return text.replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
+
+    fetchNotes();
+</script>
+</body>
+</html>
