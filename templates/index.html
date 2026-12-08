@@ -3,243 +3,434 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Expense & Budget Tracker</title>
+  <title>FinPulse Pro — Smart Expense & Budget Intelligence</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #f4f6fb; --card: #ffffff; --text: #111827; --muted: #6b7280;
-      --border: #e5e7eb; --primary: #4f46e5; --safe: #10b981;
-      --warn: #f59e0b; --danger: #ef4444;
+      --bg: #0b0f19;
+      --surface: #131a2a;
+      --surface-2: #1a2336;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.14);
+      --accent: #6366f1;
+      --accent-glow: rgba(99, 102, 241, 0.25);
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
     }
-    body.dark {
-      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
-      --border: #334155; --primary: #6366f1;
+    body.light {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: rgba(15, 23, 42, 0.1);
+      --accent: #4f46e5;
+      --accent-glow: rgba(79, 70, 229, 0.15);
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); transition: 0.2s; }
-    .topbar {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 1rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--border);
+    * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); transition: background 0.25s, color 0.25s; }
+
+    /* Navbar */
+    .navbar {
+      position: sticky; top: 0; z-index: 50;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;
+      padding: 0.9rem 1.75rem; background: var(--surface); border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
     }
-    .topbar h1 { margin: 0; font-size: 1.2rem; }
-    .topbar span { font-size: 0.85rem; color: var(--muted); font-weight: 400; }
+    .brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; }
+    .brand-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .brand span { font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 99px; background: var(--accent-glow); color: var(--accent); }
+    .nav-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+
     .btn {
-      padding: 0.55rem 0.9rem; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--card); color: var(--text); cursor: pointer; font-weight: 600;
+      padding: 0.5rem 0.9rem; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.85rem;
+      transition: transform 0.12s, border-color 0.2s;
     }
-    .btn-primary { background: var(--primary); color: #fff; border: none; width: 100%; padding: 0.7rem; }
-    .btn-danger { color: var(--danger); border-color: transparent; background: transparent; }
-    .container { max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; }
-    .auth-box {
-      max-width: 400px; margin: 3rem auto; background: var(--card);
-      padding: 2rem; border-radius: 14px; border: 1px solid var(--border);
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; border: none; width: 100%; padding: 0.72rem; font-size: 0.9rem; }
+    .btn-demo { background: var(--accent-glow); color: var(--accent); border-color: rgba(99,102,241,0.35); }
+    .btn-del { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
+    .btn-del:hover { color: var(--red); }
+
+    .container { max-width: 1200px; margin: 1.5rem auto; padding: 0 1.25rem 3rem; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.15rem 1.25rem;
+      position: relative; overflow: hidden;
     }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; }
-    .card {
-      background: var(--card); padding: 1.25rem; border-radius: 12px;
-      border: 1px solid var(--border); margin-bottom: 1rem;
+    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 1.75rem; font-weight: 800; margin: 0.35rem 0 0.2rem; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+
+    /* AI Insights Banner */
+    .insights-card {
+      background: linear-gradient(135deg, rgba(99,102,241,0.12), rgba(16,185,129,0.06));
+      border: 1px solid rgba(99,102,241,0.28); border-radius: 14px; padding: 1rem 1.25rem; margin-bottom: 1.25rem;
     }
+    .insights-title { font-size: 0.85rem; font-weight: 700; color: var(--accent); margin-bottom: 0.45rem; display: flex; align-items: center; gap: 0.4rem; }
+    .insights-list { margin: 0; padding-left: 1.15rem; font-size: 0.88rem; line-height: 1.55; }
+
+    /* Main Grid */
+    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+    .grid-forms { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+    @media (max-width: 860px) { .grid-2, .grid-forms { grid-template-columns: 1fr; } }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; }
+    .card h3 { margin: 0 0 1rem; font-size: 1rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+
+    /* Inputs */
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); font-weight: 600; margin-bottom: 0.25rem; }
     input, select {
-      width: 100%; padding: 0.65rem; margin: 0.4rem 0 0.8rem; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      width: 100%; padding: 0.62rem 0.75rem; margin-bottom: 0.8rem; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 0.9rem;
     }
-    .stat { font-size: 1.8rem; font-weight: 700; margin: 0.25rem 0; }
-    .bar-bg { height: 10px; background: var(--border); border-radius: 99px; overflow: hidden; margin: 0.4rem 0; }
-    .bar-fill { height: 100%; transition: width 0.3s; }
-    .badge { padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #fff; }
-    .Safe { background: var(--safe); }
-    .Warning { background: var(--warn); }
-    .Exceeded { background: var(--danger); }
-    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
-    th, td { text-align: left; padding: 0.65rem 0.4rem; border-bottom: 1px solid var(--border); font-size: 0.92rem; }
-    .hidden { display: none; }
-    .error { color: var(--danger); font-size: 0.85rem; margin-bottom: 0.5rem; }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    input[type="month"] { width: auto; margin: 0; padding: 0.42rem 0.65rem; }
+
+    /* Progress Bars */
+    .budget-item { margin-bottom: 1rem; }
+    .budget-head { display: flex; justify-content: space-between; font-size: 0.88rem; margin-bottom: 0.35rem; }
+    .bar-track { height: 9px; background: var(--surface-2); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.4s ease; }
+    .badge { padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; color: #fff; margin-left: 0.4rem; }
+    .Safe { background: var(--green); }
+    .Warning { background: var(--amber); }
+    .Exceeded { background: var(--red); }
+
+    /* Table & Filters */
+    .toolbar { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+    .toolbar input { margin: 0; flex: 1; min-width: 180px; }
+    .toolbar select { margin: 0; width: auto; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.75rem 0.5rem; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pill { padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.76rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); }
+    .chart-box { position: relative; height: 240px; width: 100%; }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <h1>SmartExpense <span>3-Tier Budget Tracker</span></h1>
-    <div style="display:flex; gap:0.5rem;">
-      <button class="btn" onclick="toggleTheme()">Theme</button>
-      <button class="btn hidden" id="logoutBtn" onclick="logout()">Logout</button>
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      FinPulse Pro <span>3-Tier Cloud Suite</span>
     </div>
-  </div>
-
-  <!-- Auth Section -->
-  <div id="authSection" class="auth-box">
-    <h2 id="authTitle">Sign In to Workspace</h2>
-    <div id="authError" class="error"></div>
-    <input id="username" placeholder="Username (min 3 chars)" />
-    <input id="password" type="password" placeholder="Password (min 4 chars)" />
-    <button class="btn btn-primary" onclick="submitAuth()">Continue</button>
-    <p style="text-align:center; font-size:0.9rem; margin-top:1rem;">
-      <a href="#" onclick="toggleAuthMode()" id="authSwitch">Need an account? Register</a>
-    </p>
-  </div>
-
-  <!-- Dashboard Section -->
-  <div id="appSection" class="container hidden">
-    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-      <div>
-        <div style="color:var(--muted); font-size:0.85rem;">Welcome back, <strong id="userLabel"></strong> (<span id="monthLabel"></span>)</div>
-        <div class="stat">$<span id="totalSpent">0.00</span> <span style="font-size:0.9rem; color:var(--muted); font-weight:400;">spent this month</span></div>
-      </div>
+    <div class="nav-actions">
+      <input type="month" id="monthPicker" onchange="loadDashboard()" />
+      <button class="btn btn-demo" onclick="loadDemoData()">Load Demo Data</button>
       <button class="btn" onclick="exportCSV()">Export CSV</button>
+      <button class="btn" onclick="toggleTheme()">Theme</button>
     </div>
+  </nav>
 
-    <div class="grid">
-      <div class="card">
-        <h3>Add Expense</h3>
-        <input id="expTitle" placeholder="Title (e.g., Groceries, Internet)" />
-        <input id="expAmount" type="number" step="0.01" placeholder="Amount ($)" />
-        <select id="expCategory">
-          <option>Food</option>
-          <option>Transport</option>
-          <option>Utilities</option>
-          <option>Entertainment</option>
-          <option>Shopping</option>
-          <option>Other</option>
-        </select>
-        <input id="expDate" type="date" />
-        <button class="btn btn-primary" onclick="addExpense()">Save Expense</button>
+  <div class="container">
+    <!-- Top KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Monthly Income</div>
+        <div class="kpi-val pos" id="kpiIncome">$0.00</div>
+        <div class="kpi-sub">Total inflow this month</div>
       </div>
-
-      <div class="card">
-        <h3>Set Monthly Category Budget</h3>
-        <select id="budCategory">
-          <option>Food</option>
-          <option>Transport</option>
-          <option>Utilities</option>
-          <option>Entertainment</option>
-          <option>Shopping</option>
-          <option>Other</option>
-        </select>
-        <input id="budLimit" type="number" step="0.01" placeholder="Monthly Limit ($)" />
-        <button class="btn btn-primary" onclick="saveBudget()">Set Budget Limit</button>
+      <div class="kpi">
+        <div class="kpi-label">Monthly Expenses</div>
+        <div class="kpi-val" id="kpiExpense">$0.00</div>
+        <div class="kpi-sub">Daily burn: <strong id="kpiDaily">$0.00</strong>/day</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Net Cash Flow</div>
+        <div class="kpi-val" id="kpiNet">$0.00</div>
+        <div class="kpi-sub">Savings rate: <strong id="kpiSavings">0%</strong></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Projected Month-End</div>
+        <div class="kpi-val" id="kpiProjected">$0.00</div>
+        <div class="kpi-sub">Safe daily limit: <strong id="kpiSafe">$0.00</strong>/day</div>
       </div>
     </div>
 
-    <div class="card">
-      <h3>Smart Budget Alerts (Current Month)</h3>
-      <div id="budgetList" style="color:var(--muted);">No budgets set yet. Set a monthly category limit above.</div>
+    <!-- Smart Financial Insights -->
+    <div class="insights-card">
+      <div class="insights-title">⚡ Automated Financial Intelligence & Forecast</div>
+      <ul class="insights-list" id="insightsList"></ul>
     </div>
 
+    <!-- Interactive Charts -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>Daily Spending Velocity</h3>
+        <div class="chart-box"><canvas id="dailyChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>Category Distribution</h3>
+        <div class="chart-box"><canvas id="catChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Forms & Budget Guardrails -->
+    <div class="grid-forms">
+      <div class="card">
+        <h3>Record Transaction</h3>
+        <div class="form-row">
+          <div>
+            <label>Transaction Type</label>
+            <select id="txType" onchange="updateCategories()">
+              <option value="expense">Expense (-)</option>
+              <option value="income">Income (+)</option>
+            </select>
+          </div>
+          <div>
+            <label>Amount ($)</label>
+            <input id="txAmount" type="number" step="0.01" placeholder="0.00" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Title / Merchant</label>
+            <input id="txTitle" placeholder="e.g., AWS Hosting, Groceries" />
+          </div>
+          <div>
+            <label>Category</label>
+            <select id="txCategory"></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Payment Method</label>
+            <select id="txMethod">
+              <option>Card</option>
+              <option>Bank Transfer</option>
+              <option>Cash</option>
+              <option>Apple Pay / Wallet</option>
+            </select>
+          </div>
+          <div>
+            <label>Date</label>
+            <input id="txDate" type="date" />
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="addTransaction()">Add Transaction</button>
+      </div>
+
+      <div class="card">
+        <h3>Smart Budget Guardrails</h3>
+        <div class="form-row">
+          <div>
+            <label>Category</label>
+            <select id="budCategory">
+              <option>Food</option>
+              <option>Transport</option>
+              <option>Utilities</option>
+              <option>Shopping</option>
+              <option>Entertainment</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label>Monthly Cap ($)</label>
+            <input id="budLimit" type="number" step="0.01" placeholder="500.00" />
+          </div>
+        </div>
+        <button class="btn btn-primary" style="margin-bottom:1.1rem;" onclick="saveBudget()">Set Monthly Budget</button>
+        <div id="budgetList" style="color:var(--muted); font-size:0.86rem;">No category budgets configured yet.</div>
+      </div>
+    </div>
+
+    <!-- Ledger Table -->
     <div class="card">
-      <h3>Expense History</h3>
-      <table>
-        <thead>
-          <tr><th>Date</th><th>Title</th><th>Category</th><th>Amount</th><th></th></tr>
-        </thead>
-        <tbody id="expenseTable"></tbody>
-      </table>
+      <h3>Transaction Ledger</h3>
+      <div class="toolbar">
+        <input id="searchBox" placeholder="Search by title or payment method..." oninput="renderTable()" />
+        <select id="filterType" onchange="renderTable()">
+          <option value="all">All Types</option>
+          <option value="expense">Expenses Only</option>
+          <option value="income">Income Only</option>
+        </select>
+        <select id="filterCat" onchange="renderTable()">
+          <option value="all">All Categories</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Title</th><th>Category</th><th>Method</th><th>Amount</th><th></th></tr>
+          </thead>
+          <tbody id="txTable"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
   <script>
-    let isRegister = false;
-    let cachedExpenses = [];
-    document.getElementById("expDate").valueAsDate = new Date();
+    let allTransactions = [];
+    let dailyChartInstance = null;
+    let catChartInstance = null;
 
-    function toggleTheme() { document.body.classList.toggle("dark"); }
+    const now = new Date();
+    document.getElementById("monthPicker").value = now.toISOString().slice(0, 7);
+    document.getElementById("txDate").valueAsDate = now;
 
-    function toggleAuthMode() {
-      isRegister = !isRegister;
-      document.getElementById("authTitle").innerText = isRegister ? "Create Account" : "Sign In to Workspace";
-      document.getElementById("authSwitch").innerText = isRegister ? "Already have an account? Sign In" : "Need an account? Register";
-      document.getElementById("authError").innerText = "";
+    const expenseCats = ["Food", "Transport", "Utilities", "Shopping", "Entertainment", "Other"];
+    const incomeCats = ["Salary", "Freelance", "Investments", "Other"];
+
+    function updateCategories() {
+      const type = document.getElementById("txType").value;
+      const cats = type === "income" ? incomeCats : expenseCats;
+      document.getElementById("txCategory").innerHTML = cats.map(c => `<option>${c}</option>`).join("");
     }
+    updateCategories();
 
-    async function submitAuth() {
-      const username = document.getElementById("username").value;
-      const password = document.getElementById("password").value;
-      const endpoint = isRegister ? "/api/register" : "/api/login";
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        document.getElementById("authError").innerText = data.error || "Failed";
-        return;
-      }
-      checkSession();
-    }
-
-    async function logout() {
-      await fetch("/api/logout", { method: "POST" });
-      checkSession();
-    }
-
-    async function checkSession() {
-      const res = await fetch("/api/me");
-      const data = await res.json();
-      if (data.authenticated) {
-        document.getElementById("authSection").classList.add("hidden");
-        document.getElementById("appSection").classList.remove("hidden");
-        document.getElementById("logoutBtn").classList.remove("hidden");
-        document.getElementById("userLabel").innerText = data.username;
-        loadDashboard();
-      } else {
-        document.getElementById("authSection").classList.remove("hidden");
-        document.getElementById("appSection").classList.add("hidden");
-        document.getElementById("logoutBtn").classList.add("hidden");
-      }
+    function toggleTheme() {
+      document.body.classList.toggle("light");
+      loadDashboard();
     }
 
     async function loadDashboard() {
-      const res = await fetch("/api/dashboard");
+      const month = document.getElementById("monthPicker").value;
+      const res = await fetch(`/api/dashboard?month=${month}`);
       const data = await res.json();
-      cachedExpenses = data.expenses || [];
-      document.getElementById("totalSpent").innerText = data.total_month_spent.toFixed(2);
-      document.getElementById("monthLabel").innerText = data.month;
+      const s = data.summary;
+
+      document.getElementById("kpiIncome").innerText = `$${s.total_income.toLocaleString("en-US", {minimumFractionDigits:2})}`;
+      document.getElementById("kpiExpense").innerText = `$${s.total_expense.toLocaleString("en-US", {minimumFractionDigits:2})}`;
+      const netEl = document.getElementById("kpiNet");
+      netEl.innerText = `${s.net_balance < 0 ? "-" : ""}$${Math.abs(s.net_balance).toLocaleString("en-US", {minimumFractionDigits:2})}`;
+      netEl.className = `kpi-val ${s.net_balance >= 0 ? "pos" : "neg"}`;
+
+      document.getElementById("kpiSavings").innerText = `${s.savings_rate}%`;
+      document.getElementById("kpiDaily").innerText = `$${s.daily_avg.toFixed(2)}`;
+      document.getElementById("kpiProjected").innerText = `$${s.projected_spend.toLocaleString("en-US", {minimumFractionDigits:2})}`;
+      document.getElementById("kpiSafe").innerText = `$${s.safe_daily_spend.toFixed(2)}`;
+
+      document.getElementById("insightsList").innerHTML = data.insights.map(i => `<li>${i}</li>`).join("");
 
       const bDiv = document.getElementById("budgetList");
       if (!data.budgets.length) {
-        bDiv.innerHTML = "No budgets set yet. Set a monthly category limit above.";
+        bDiv.innerHTML = "No category budgets configured yet.";
       } else {
         bDiv.innerHTML = data.budgets.map(b => `
-          <div style="margin-bottom:0.9rem;">
-            <div style="display:flex; justify-content:space-between;">
+          <div class="budget-item">
+            <div class="budget-head">
               <strong>${b.category}</strong>
               <span>$${b.spent.toFixed(2)} / $${b.monthly_limit.toFixed(2)} <span class="badge ${b.status}">${b.status} (${b.percent}%)</span></span>
             </div>
-            <div class="bar-bg"><div class="bar-fill ${b.status}" style="width:${Math.min(b.percent, 100)}%"></div></div>
+            <div class="bar-track"><div class="bar-fill ${b.status}" style="width:${Math.min(b.percent, 100)}%"></div></div>
           </div>
         `).join("");
       }
 
-      document.getElementById("expenseTable").innerHTML = cachedExpenses.map(e => `
-        <tr>
-          <td>${e.date}</td>
-          <td>${e.title}</td>
-          <td>${e.category}</td>
-          <td><strong>$${Number(e.amount).toFixed(2)}</strong></td>
-          <td><button class="btn btn-danger" onclick="deleteExpense(${e.id})">✕</button></td>
-        </tr>
-      `).join("");
+      allTransactions = data.transactions || [];
+      const uniqueCats = [...new Set(allTransactions.map(t => t.category))];
+      const filterCatEl = document.getElementById("filterCat");
+      const prevFilter = filterCatEl.value;
+      filterCatEl.innerHTML = `<option value="all">All Categories</option>` + uniqueCats.map(c => `<option>${c}</option>`).join("");
+      if (uniqueCats.includes(prevFilter)) filterCatEl.value = prevFilter;
+
+      renderTable();
+      renderCharts(data.daily_series, data.category_breakdown);
     }
 
-    async function addExpense() {
+    function renderTable() {
+      const q = document.getElementById("searchBox").value.toLowerCase();
+      const fType = document.getElementById("filterType").value;
+      const fCat = document.getElementById("filterCat").value;
+
+      const filtered = allTransactions.filter(t => {
+        const matchQ = t.title.toLowerCase().includes(q) || t.payment_method.toLowerCase().includes(q);
+        const matchT = fType === "all" || t.type === fType;
+        const matchC = fCat === "all" || t.category === fCat;
+        return matchQ && matchT && matchC;
+      });
+
+      document.getElementById("txTable").innerHTML = filtered.map(t => `
+        <tr>
+          <td>${t.date}</td>
+          <td><strong>${t.title}</strong></td>
+          <td><span class="pill">${t.category}</span></td>
+          <td style="color:var(--muted)">${t.payment_method}</td>
+          <td class="${t.type === 'income' ? 'pos' : ''}"><strong>${t.type === 'income' ? '+' : '-'}$${Number(t.amount).toFixed(2)}</strong></td>
+          <td><button class="btn-del" onclick="deleteTx(${t.id})">✕</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" style="color:var(--muted); text-align:center; padding:1.5rem;">No matching transactions found.</td></tr>`;
+    }
+
+    function renderCharts(dailySeries, catBreakdown) {
+      const isLight = document.body.classList.contains("light");
+      const textColor = isLight ? "#475569" : "#94a3b8";
+      const gridColor = isLight ? "rgba(15,23,42,0.06)" : "rgba(148,163,184,0.08)";
+
+      if (dailyChartInstance) dailyChartInstance.destroy();
+      dailyChartInstance = new Chart(document.getElementById("dailyChart"), {
+        type: "bar",
+        data: {
+          labels: dailySeries.labels,
+          datasets: [{
+            label: "Daily Spend ($)",
+            data: dailySeries.values,
+            backgroundColor: "#6366f1",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: textColor }, grid: { display: false } },
+            y: { ticks: { color: textColor }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      const catLabels = Object.keys(catBreakdown);
+      const catValues = Object.values(catBreakdown);
+      if (catChartInstance) catChartInstance.destroy();
+      catChartInstance = new Chart(document.getElementById("catChart"), {
+        type: "doughnut",
+        data: {
+          labels: catLabels.length ? catLabels : ["No Expenses"],
+          datasets: [{
+            data: catValues.length ? catValues : [1],
+            backgroundColor: catValues.length ? ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6"] : ["#334155"],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: "68%",
+          plugins: { legend: { position: "right", labels: { color: textColor, boxWidth: 12 } } }
+        }
+      });
+    }
+
+    async function addTransaction() {
       const payload = {
-        title: document.getElementById("expTitle").value,
-        amount: document.getElementById("expAmount").value,
-        category: document.getElementById("expCategory").value,
-        date: document.getElementById("expDate").value
+        type: document.getElementById("txType").value,
+        amount: document.getElementById("txAmount").value,
+        title: document.getElementById("txTitle").value,
+        category: document.getElementById("txCategory").value,
+        payment_method: document.getElementById("txMethod").value,
+        date: document.getElementById("txDate").value
       };
-      const res = await fetch("/api/expenses", {
+      const res = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
       if (res.ok) {
-        document.getElementById("expTitle").value = "";
-        document.getElementById("expAmount").value = "";
+        document.getElementById("txTitle").value = "";
+        document.getElementById("txAmount").value = "";
         loadDashboard();
       }
     }
 
-    async function deleteExpense(id) {
-      await fetch(`/api/expenses/${id}`, { method: "DELETE" });
+    async function deleteTx(id) {
+      await fetch(`/api/transactions/${id}`, { method: "DELETE" });
       loadDashboard();
     }
 
@@ -259,16 +450,26 @@
       }
     }
 
+    async function loadDemoData() {
+      const month = document.getElementById("monthPicker").value;
+      await fetch("/api/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ month })
+      });
+      loadDashboard();
+    }
+
     function exportCSV() {
-      const rows = [["Date", "Title", "Category", "Amount"], ...cachedExpenses.map(e => [e.date, e.title, e.category, e.amount])];
+      const rows = [["Date", "Type", "Title", "Category", "Method", "Amount"], ...allTransactions.map(t => [t.date, t.type, t.title, t.category, t.payment_method, t.amount])];
       const csv = rows.map(r => r.join(",")).join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-      a.download = "expenses.csv";
+      a.download = `finpulse_${document.getElementById("monthPicker").value}.csv`;
       a.click();
     }
 
-    checkSession();
+    loadDashboard();
   </script>
 </body>
 </html>
