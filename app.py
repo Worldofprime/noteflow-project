@@ -1,12 +1,9 @@
-import os
 import sqlite3
-from datetime import datetime
-from functools import wraps
-from flask import Flask, render_template, request, jsonify, session
-from werkzeug.security import generate_password_hash, check_password_hash
+import calendar
+from datetime import datetime, timedelta
+from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "smart-expense-tracker-secret-2026")
 DB_NAME = "expenses.db"
 
 
@@ -19,43 +16,24 @@ def get_db():
 def init_db():
     with get_db() as conn:
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS users (
+            CREATE TABLE IF NOT EXISTS transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS expenses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
                 title TEXT NOT NULL,
                 amount REAL NOT NULL,
+                type TEXT NOT NULL DEFAULT 'expense',
                 category TEXT NOT NULL,
+                payment_method TEXT NOT NULL DEFAULT 'Card',
                 date TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id)
+                notes TEXT DEFAULT ''
             )
         """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS budgets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                category TEXT NOT NULL,
-                monthly_limit REAL NOT NULL,
-                UNIQUE(user_id, category),
-                FOREIGN KEY (user_id) REFERENCES users (id)
+                category TEXT UNIQUE NOT NULL,
+                monthly_limit REAL NOT NULL
             )
         """)
-
-
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if "user_id" not in session:
-            return jsonify({"error": "Unauthorized"}), 401
-        return f(*args, **kwargs)
-    return decorated
 
 
 @app.route("/")
@@ -63,89 +41,46 @@ def index():
     return render_template("index.html")
 
 
-@app.route("/api/me")
-def me():
-    if "user_id" in session:
-        return jsonify({"authenticated": True, "username": session["username"]})
-    return jsonify({"authenticated": False})
-
-
-@app.route("/api/register", methods=["POST"])
-def register():
-    data = request.get_json() or {}
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-
-    if len(username) < 3 or len(password) < 4:
-        return jsonify({"error": "Username (min 3) and password (min 4) required"}), 400
-
-    try:
-        with get_db() as conn:
-            cur = conn.execute(
-                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                (username, generate_password_hash(password)),
-            )
-            session["user_id"] = cur.lastrowid
-            session["username"] = username
-        return jsonify({"message": "Registered", "username": username}), 201
-    except sqlite3.IntegrityError:
-        return jsonify({"error": "Username already taken"}), 409
-
-
-@app.route("/api/login", methods=["POST"])
-def login():
-    data = request.get_json() or {}
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-
-    with get_db() as conn:
-        user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
-
-    if not user or not check_password_hash(user["password_hash"], password):
-        return jsonify({"error": "Invalid username or password"}), 401
-
-    session["user_id"] = user["id"]
-    session["username"] = user["username"]
-    return jsonify({"message": "Logged in", "username": username})
-
-
-@app.route("/api/logout", methods=["POST"])
-def logout():
-    session.clear()
-    return jsonify({"message": "Logged out"})
-
-
 @app.route("/api/dashboard", methods=["GET"])
-@login_required
 def dashboard():
-    uid = session["user_id"]
-    current_month = datetime.now().strftime("%Y-%m")
+    month = request.args.get("month") or datetime.now().strftime("%Y-%m")
+    year, mon = map(int, month.split("-"))
+    days_in_month = calendar.monthrange(year, mon)[1]
+    today = datetime.now()
+    current_day = today.day if (today.year == year and today.month == mon) else days_in_month
 
     with get_db() as conn:
-        expenses = conn.execute(
-            "SELECT * FROM expenses WHERE user_id = ? ORDER BY date DESC, id DESC",
-            (uid,),
+        txns = conn.execute(
+            "SELECT * FROM transactions WHERE substr(date, 1, 7) = ? ORDER BY date DESC, id DESC",
+            (month,),
         ).fetchall()
         budgets = conn.execute(
-            "SELECT category, monthly_limit FROM budgets WHERE user_id = ?",
-            (uid,),
-        ).fetchall()
-        spent_rows = conn.execute(
-            """
-            SELECT category, SUM(amount) as total_spent
-            FROM expenses
-            WHERE user_id = ? AND substr(date, 1, 7) = ?
-            GROUP BY category
-            """,
-            (uid, current_month),
+            "SELECT category, monthly_limit FROM budgets"
         ).fetchall()
 
-    spent_map = {r["category"]: round(r["total_spent"], 2) for r in spent_rows}
+    total_income = round(sum(t["amount"] for t in txns if t["type"] == "income"), 2)
+    total_expense = round(sum(t["amount"] for t in txns if t["type"] == "expense"), 2)
+    net_balance = round(total_income - total_expense, 2)
+    savings_rate = round(((total_income - total_expense) / total_income) * 100, 1) if total_income > 0 else 0.0
+
+    # Category breakdown (expenses only)
+    cat_totals = {}
+    daily_totals = {f"{month}-{str(d).zfill(2)}": 0.0 for d in range(1, days_in_month + 1)}
+
+    for t in txns:
+        if t["type"] == "expense":
+            cat_totals[t["category"]] = round(cat_totals.get(t["category"], 0.0) + t["amount"], 2)
+            if t["date"] in daily_totals:
+                daily_totals[t["date"]] = round(daily_totals[t["date"]] + t["amount"], 2)
+
+    # Smart Budget Alerts
     budget_status = []
+    total_budget_limit = 0.0
     for b in budgets:
         cat = b["category"]
         limit_val = b["monthly_limit"]
-        spent = spent_map.get(cat, 0.0)
+        total_budget_limit += limit_val
+        spent = cat_totals.get(cat, 0.0)
         pct = round((spent / limit_val) * 100, 1) if limit_val > 0 else 0
         status = "Exceeded" if pct >= 100 else ("Warning" if pct >= 80 else "Safe")
         budget_status.append({
@@ -157,52 +92,91 @@ def dashboard():
             "status": status,
         })
 
-    total_month_spent = round(sum(spent_map.values()), 2)
+    # Smart Predictive Analytics
+    daily_avg = round(total_expense / max(current_day, 1), 2)
+    projected_spend = round(daily_avg * days_in_month, 2)
+    days_left = max(days_in_month - current_day, 0)
+    remaining_budget = max(round(total_budget_limit - total_expense, 2), 0.0)
+    safe_daily_spend = round(remaining_budget / max(days_left, 1), 2) if total_budget_limit > 0 else 0.0
+
+    # Smart AI-style Insights Generator
+    insights = []
+    if total_expense == 0:
+        insights.append("No expenses recorded for this month yet. Add a transaction or click 'Load Demo Data' to test analytics.")
+    else:
+        top_cat = max(cat_totals.items(), key=lambda x: x[1])
+        top_share = round((top_cat[1] / total_expense) * 100, 1)
+        insights.append(f"Highest spending category is {top_cat[0]} at ${top_cat[1]:.2f} ({top_share}% of total spend).")
+        if total_budget_limit > 0:
+            if projected_spend > total_budget_limit:
+                insights.append(f"Alert: At ${daily_avg:.2f}/day, projected month-end spend (${projected_spend:.2f}) will exceed total budget (${total_budget_limit:.2f}).")
+            else:
+                insights.append(f"On Track: You can safely spend ${safe_daily_spend:.2f}/day for the remaining {days_left} days.")
+        if savings_rate >= 20:
+            insights.append(f"Strong Savings Rate: You are saving {savings_rate}% of your monthly income.")
+        elif total_income > 0 and savings_rate < 10:
+            insights.append(f"Low Savings Margin ({savings_rate}%): Consider trimming discretionary categories.")
+
     return jsonify({
-        "expenses": [dict(e) for e in expenses],
+        "month": month,
+        "summary": {
+            "total_income": total_income,
+            "total_expense": total_expense,
+            "net_balance": net_balance,
+            "savings_rate": savings_rate,
+            "daily_avg": daily_avg,
+            "projected_spend": projected_spend,
+            "safe_daily_spend": safe_daily_spend,
+            "total_budget": round(total_budget_limit, 2),
+        },
+        "category_breakdown": cat_totals,
+        "daily_series": {
+            "labels": [d[-2:] for d in daily_totals.keys()],
+            "values": list(daily_totals.values()),
+        },
         "budgets": budget_status,
-        "total_month_spent": total_month_spent,
-        "month": current_month,
+        "insights": insights,
+        "transactions": [dict(t) for t in txns],
     })
 
 
-@app.route("/api/expenses", methods=["POST"])
-@login_required
-def add_expense():
+@app.route("/api/transactions", methods=["POST"])
+def add_transaction():
     data = request.get_json() or {}
     title = (data.get("title") or "").strip()
+    tx_type = data.get("type", "expense")
     category = (data.get("category") or "Food").strip()
+    payment_method = (data.get("payment_method") or "Card").strip()
     date_str = (data.get("date") or datetime.now().strftime("%Y-%m-%d")).strip()
+    notes = (data.get("notes") or "").strip()
 
     try:
         amount = float(data.get("amount", 0))
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid amount"}), 400
 
-    if not title or amount <= 0:
-        return jsonify({"error": "Title and positive amount required"}), 400
+    if not title or amount <= 0 or tx_type not in ("expense", "income"):
+        return jsonify({"error": "Valid title, type, and positive amount required"}), 400
 
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO expenses (user_id, title, amount, category, date) VALUES (?, ?, ?, ?, ?)",
-            (session["user_id"], title, round(amount, 2), category, date_str),
+            """
+            INSERT INTO transactions (title, amount, type, category, payment_method, date, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (title, round(amount, 2), tx_type, category, payment_method, date_str, notes),
         )
-    return jsonify({"message": "Expense added"}), 201
+    return jsonify({"message": "Transaction saved"}), 201
 
 
-@app.route("/api/expenses/<int:expense_id>", methods=["DELETE"])
-@login_required
-def delete_expense(expense_id):
+@app.route("/api/transactions/<int:tx_id>", methods=["DELETE"])
+def delete_transaction(tx_id):
     with get_db() as conn:
-        conn.execute(
-            "DELETE FROM expenses WHERE id = ? AND user_id = ?",
-            (expense_id, session["user_id"]),
-        )
+        conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
     return jsonify({"message": "Deleted"})
 
 
 @app.route("/api/budgets", methods=["POST"])
-@login_required
 def set_budget():
     data = request.get_json() or {}
     category = (data.get("category") or "").strip()
@@ -217,13 +191,55 @@ def set_budget():
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO budgets (user_id, category, monthly_limit)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_id, category) DO UPDATE SET monthly_limit = excluded.monthly_limit
+            INSERT INTO budgets (category, monthly_limit)
+            VALUES (?, ?)
+            ON CONFLICT(category) DO UPDATE SET monthly_limit = excluded.monthly_limit
             """,
-            (session["user_id"], category, round(monthly_limit, 2)),
+            (category, round(monthly_limit, 2)),
         )
     return jsonify({"message": "Budget saved"}), 201
+
+
+@app.route("/api/demo", methods=["POST"])
+def load_demo():
+    month = (request.get_json() or {}).get("month") or datetime.now().strftime("%Y-%m")
+    sample_budgets = [
+        ("Food", 600.0),
+        ("Transport", 250.0),
+        ("Utilities", 300.0),
+        ("Shopping", 400.0),
+        ("Entertainment", 200.0),
+    ]
+    sample_txns = [
+        ("Monthly Salary", 4200.00, "income", "Salary", "Bank Transfer", f"{month}-01", "Primary payroll"),
+        ("Freelance UI Audit", 650.00, "income", "Freelance", "Bank Transfer", f"{month}-05", "Client milestone"),
+        ("Whole Foods Groceries", 185.40, "expense", "Food", "Card", f"{month}-02", "Weekly groceries"),
+        ("Electric & Fiber Internet", 210.00, "expense", "Utilities", "Auto-Debit", f"{month}-03", "Monthly bills"),
+        ("Metro Pass & Fuel", 145.00, "expense", "Transport", "Card", f"{month}-04", "Commute"),
+        ("Wireless Headphones", 340.00, "expense", "Shopping", "Card", f"{month}-06", "Tech upgrade"),
+        ("Coffee & Team Lunch", 112.50, "expense", "Food", "Apple Pay", f"{month}-07", "Client lunch"),
+        ("Cinema & Concert Tickets", 195.00, "expense", "Entertainment", "Card", f"{month}-08", "Weekend"),
+        ("Organic Market & Dining", 240.00, "expense", "Food", "Card", f"{month}-10", "Dinner"),
+        ("Cloud Server & SaaS Tools", 89.00, "expense", "Utilities", "Card", f"{month}-12", "AWS + GitHub"),
+    ]
+    with get_db() as conn:
+        conn.execute("DELETE FROM transactions WHERE substr(date, 1, 7) = ?", (month,))
+        for cat, lim in sample_budgets:
+            conn.execute(
+                """
+                INSERT INTO budgets (category, monthly_limit) VALUES (?, ?)
+                ON CONFLICT(category) DO UPDATE SET monthly_limit = excluded.monthly_limit
+                """,
+                (cat, lim),
+            )
+        conn.executemany(
+            """
+            INSERT INTO transactions (title, amount, type, category, payment_method, date, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            sample_txns,
+        )
+    return jsonify({"message": "Demo data loaded"}), 201
 
 
 init_db()
