@@ -3,263 +3,272 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NoteFlow Pro — Multi-User Cloud Workspace</title>
+  <title>Smart Expense & Budget Tracker</title>
   <style>
     :root {
-      --bg: #f4f6fb; --card: #ffffff; --text: #1e293b; --muted: #64748b;
-      --primary: #4f46e5; --border: #e2e8f0; --danger: #ef4444;
+      --bg: #f4f6fb; --card: #ffffff; --text: #111827; --muted: #6b7280;
+      --border: #e5e7eb; --primary: #4f46e5; --safe: #10b981;
+      --warn: #f59e0b; --danger: #ef4444;
     }
     body.dark {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
-      --primary: #6366f1; --border: #334155;
+      --border: #334155; --primary: #6366f1;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); transition: 0.2s; }
-    .container { max-width: 1050px; margin: 0 auto; padding: 20px; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    input, textarea, select {
-      width: 100%; padding: 10px; margin: 6px 0 12px; border-radius: 8px;
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 1rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--border);
+    }
+    .topbar h1 { margin: 0; font-size: 1.2rem; }
+    .topbar span { font-size: 0.85rem; color: var(--muted); font-weight: 400; }
+    .btn {
+      padding: 0.55rem 0.9rem; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); cursor: pointer; font-weight: 600;
+    }
+    .btn-primary { background: var(--primary); color: #fff; border: none; width: 100%; padding: 0.7rem; }
+    .btn-danger { color: var(--danger); border-color: transparent; background: transparent; }
+    .container { max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; }
+    .auth-box {
+      max-width: 400px; margin: 3rem auto; background: var(--card);
+      padding: 2rem; border-radius: 14px; border: 1px solid var(--border);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--card); padding: 1.25rem; border-radius: 12px;
+      border: 1px solid var(--border); margin-bottom: 1rem;
+    }
+    input, select {
+      width: 100%; padding: 0.65rem; margin: 0.4rem 0 0.8rem; border-radius: 8px;
       border: 1px solid var(--border); background: var(--bg); color: var(--text);
     }
-    button {
-      padding: 9px 15px; border: none; border-radius: 8px; cursor: pointer;
-      background: var(--primary); color: #fff; font-weight: 600;
-    }
-    button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    button.danger { background: var(--danger); }
-    .auth-box { max-width: 400px; margin: 60px auto; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
-    .stat-card { text-align: center; padding: 12px; }
-    .stat-card h3 { margin: 0; font-size: 1.5rem; color: var(--primary); }
-    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
-    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
-    .filters { display: flex; gap: 10px; margin-bottom: 14px; }
-    .note-item { margin-bottom: 12px; position: relative; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
-    .High { background: #fee2e2; color: #b91c1c; }
-    .Medium { background: #fef3c7; color: #b45309; }
-    .Low { background: #dcfce7; color: #15803d; }
-    .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .stat { font-size: 1.8rem; font-weight: 700; margin: 0.25rem 0; }
+    .bar-bg { height: 10px; background: var(--border); border-radius: 99px; overflow: hidden; margin: 0.4rem 0; }
+    .bar-fill { height: 100%; transition: width 0.3s; }
+    .badge { padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #fff; }
+    .Safe { background: var(--safe); }
+    .Warning { background: var(--warn); }
+    .Exceeded { background: var(--danger); }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.65rem 0.4rem; border-bottom: 1px solid var(--border); font-size: 0.92rem; }
     .hidden { display: none; }
+    .error { color: var(--danger); font-size: 0.85rem; margin-bottom: 0.5rem; }
   </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h2>NoteFlow Pro <small style="font-size:13px;color:var(--muted)">SaaS Edition</small></h2>
-    <div>
-      <span id="userLabel" style="margin-right:10px;font-weight:600;"></span>
-      <button class="secondary" onclick="toggleDark()">Theme</button>
-      <button id="logoutBtn" class="danger hidden" onclick="logout()">Logout</button>
+  <div class="topbar">
+    <h1>SmartExpense <span>3-Tier Budget Tracker</span></h1>
+    <div style="display:flex; gap:0.5rem;">
+      <button class="btn" onclick="toggleTheme()">Theme</button>
+      <button class="btn hidden" id="logoutBtn" onclick="logout()">Logout</button>
     </div>
-  </header>
+  </div>
 
-  <!-- AUTH VIEW -->
-  <div id="authView" class="card auth-box">
-    <h3 id="authTitle">Sign In to Workspace</h3>
-    <input id="authUser" placeholder="Username (min 3 chars)" />
-    <input id="authPass" type="password" placeholder="Password (min 4 chars)" />
-    <p id="authErr" style="color:var(--danger);font-size:13px;"></p>
-    <button style="width:100%" onclick="submitAuth()">Continue</button>
-    <p style="text-align:center;font-size:13px;margin-top:12px;">
+  <!-- Auth Section -->
+  <div id="authSection" class="auth-box">
+    <h2 id="authTitle">Sign In to Workspace</h2>
+    <div id="authError" class="error"></div>
+    <input id="username" placeholder="Username (min 3 chars)" />
+    <input id="password" type="password" placeholder="Password (min 4 chars)" />
+    <button class="btn btn-primary" onclick="submitAuth()">Continue</button>
+    <p style="text-align:center; font-size:0.9rem; margin-top:1rem;">
       <a href="#" onclick="toggleAuthMode()" id="authSwitch">Need an account? Register</a>
     </p>
   </div>
 
-  <!-- APP VIEW -->
-  <div id="appView" class="hidden">
-    <div class="stats">
-      <div class="card stat-card"><h3 id="stTotal">0</h3><small>Total Notes</small></div>
-      <div class="card stat-card"><h3 id="stHigh">0</h3><small>High Priority</small></div>
-      <div class="card stat-card"><h3 id="stPinned">0</h3><small>Pinned</small></div>
+  <!-- Dashboard Section -->
+  <div id="appSection" class="container hidden">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+      <div>
+        <div style="color:var(--muted); font-size:0.85rem;">Welcome back, <strong id="userLabel"></strong> (<span id="monthLabel"></span>)</div>
+        <div class="stat">$<span id="totalSpent">0.00</span> <span style="font-size:0.9rem; color:var(--muted); font-weight:400;">spent this month</span></div>
+      </div>
+      <button class="btn" onclick="exportCSV()">Export CSV</button>
     </div>
 
     <div class="grid">
       <div class="card">
-        <h3 id="formHeading">Create Note</h3>
-        <input type="hidden" id="editId" />
-        <input id="noteTitle" placeholder="Note title..." />
-        <select id="noteCategory">
-          <option>General</option><option>University</option><option>Architecture</option><option>Personal</option>
+        <h3>Add Expense</h3>
+        <input id="expTitle" placeholder="Title (e.g., Groceries, Internet)" />
+        <input id="expAmount" type="number" step="0.01" placeholder="Amount ($)" />
+        <select id="expCategory">
+          <option>Food</option>
+          <option>Transport</option>
+          <option>Utilities</option>
+          <option>Entertainment</option>
+          <option>Shopping</option>
+          <option>Other</option>
         </select>
-        <select id="notePriority">
-          <option>Low</option><option selected>Medium</option><option>High</option>
-        </select>
-        <textarea id="noteContent" rows="6" placeholder="Write your note..." oninput="updateCount()"></textarea>
-        <small id="wordCount" style="color:var(--muted);display:block;margin-bottom:10px;">0 words</small>
-        <button onclick="saveNote()">Save Note</button>
-        <button class="secondary" onclick="resetForm()">Clear</button>
+        <input id="expDate" type="date" />
+        <button class="btn btn-primary" onclick="addExpense()">Save Expense</button>
       </div>
 
-      <div>
-        <div class="filters">
-          <input id="searchBox" placeholder="Search notes..." oninput="loadNotes()" style="margin:0" />
-          <select id="filterCat" onchange="loadNotes()" style="margin:0;max-width:150px">
-            <option value="All">All Categories</option><option>General</option>
-            <option>University</option><option>Architecture</option><option>Personal</option>
-          </select>
-          <select id="filterPri" onchange="loadNotes()" style="margin:0;max-width:140px">
-            <option value="All">All Priorities</option><option>High</option><option>Medium</option><option>Low</option>
-          </select>
-        </div>
-        <div id="notesList"></div>
+      <div class="card">
+        <h3>Set Monthly Category Budget</h3>
+        <select id="budCategory">
+          <option>Food</option>
+          <option>Transport</option>
+          <option>Utilities</option>
+          <option>Entertainment</option>
+          <option>Shopping</option>
+          <option>Other</option>
+        </select>
+        <input id="budLimit" type="number" step="0.01" placeholder="Monthly Limit ($)" />
+        <button class="btn btn-primary" onclick="saveBudget()">Set Budget Limit</button>
       </div>
     </div>
+
+    <div class="card">
+      <h3>Smart Budget Alerts (Current Month)</h3>
+      <div id="budgetList" style="color:var(--muted);">No budgets set yet. Set a monthly category limit above.</div>
+    </div>
+
+    <div class="card">
+      <h3>Expense History</h3>
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Title</th><th>Category</th><th>Amount</th><th></th></tr>
+        </thead>
+        <tbody id="expenseTable"></tbody>
+      </table>
+    </div>
   </div>
-</div>
 
-<script>
-  let isRegister = false;
+  <script>
+    let isRegister = false;
+    let cachedExpenses = [];
+    document.getElementById("expDate").valueAsDate = new Date();
 
-  async function checkSession() {
-    const res = await fetch('/api/me');
-    const data = await res.json();
-    if (data.authenticated) showApp(data.username);
-  }
+    function toggleTheme() { document.body.classList.toggle("dark"); }
 
-  function toggleAuthMode() {
-    isRegister = !isRegister;
-    document.getElementById('authTitle').innerText = isRegister ? 'Create Workspace Account' : 'Sign In to Workspace';
-    document.getElementById('authSwitch').innerText = isRegister ? 'Already have an account? Sign In' : 'Need an account? Register';
-  }
-
-  async function submitAuth() {
-    const endpoint = isRegister ? '/api/register' : '/api/login';
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: document.getElementById('authUser').value,
-        password: document.getElementById('authPass').value
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      document.getElementById('authErr').innerText = data.error;
-      return;
+    function toggleAuthMode() {
+      isRegister = !isRegister;
+      document.getElementById("authTitle").innerText = isRegister ? "Create Account" : "Sign In to Workspace";
+      document.getElementById("authSwitch").innerText = isRegister ? "Already have an account? Sign In" : "Need an account? Register";
+      document.getElementById("authError").innerText = "";
     }
-    showApp(data.username);
-  }
 
-  async function logout() {
-    await fetch('/api/logout', { method: 'POST' });
-    location.reload();
-  }
+    async function submitAuth() {
+      const username = document.getElementById("username").value;
+      const password = document.getElementById("password").value;
+      const endpoint = isRegister ? "/api/register" : "/api/login";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("authError").innerText = data.error || "Failed";
+        return;
+      }
+      checkSession();
+    }
 
-  function showApp(username) {
-    document.getElementById('authView').classList.add('hidden');
-    document.getElementById('appView').classList.remove('hidden');
-    document.getElementById('logoutBtn').classList.remove('hidden');
-    document.getElementById('userLabel').innerText = '@' + username;
-    loadNotes();
-  }
+    async function logout() {
+      await fetch("/api/logout", { method: "POST" });
+      checkSession();
+    }
 
-  async function loadNotes() {
-    const q = encodeURIComponent(document.getElementById('searchBox').value);
-    const cat = document.getElementById('filterCat').value;
-    const pri = document.getElementById('filterPri').value;
+    async function checkSession() {
+      const res = await fetch("/api/me");
+      const data = await res.json();
+      if (data.authenticated) {
+        document.getElementById("authSection").classList.add("hidden");
+        document.getElementById("appSection").classList.remove("hidden");
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        document.getElementById("userLabel").innerText = data.username;
+        loadDashboard();
+      } else {
+        document.getElementById("authSection").classList.remove("hidden");
+        document.getElementById("appSection").classList.add("hidden");
+        document.getElementById("logoutBtn").classList.add("hidden");
+      }
+    }
 
-    const [notesRes, statsRes] = await Promise.all([
-      fetch(`/api/notes?q=${q}&category=${cat}&priority=${pri}`),
-      fetch('/api/stats')
-    ]);
-    const notes = await notesRes.json();
-    const stats = await statsRes.json();
+    async function loadDashboard() {
+      const res = await fetch("/api/dashboard");
+      const data = await res.json();
+      cachedExpenses = data.expenses || [];
+      document.getElementById("totalSpent").innerText = data.total_month_spent.toFixed(2);
+      document.getElementById("monthLabel").innerText = data.month;
 
-    document.getElementById('stTotal').innerText = stats.total;
-    document.getElementById('stHigh').innerText = stats.high_priority;
-    document.getElementById('stPinned').innerText = stats.pinned;
-
-    const list = document.getElementById('notesList');
-    list.innerHTML = notes.length ? '' : '<div class="card">No notes found.</div>';
-    notes.forEach(n => {
-      list.innerHTML += `
-        <div class="card note-item">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <strong>${n.pinned ? '📌 ' : ''}${escapeHtml(n.title)}</strong>
-            <div>
-              <span class="badge ${n.priority}">${n.priority}</span>
-              <span class="badge" style="background:var(--bg)">${n.category}</span>
+      const bDiv = document.getElementById("budgetList");
+      if (!data.budgets.length) {
+        bDiv.innerHTML = "No budgets set yet. Set a monthly category limit above.";
+      } else {
+        bDiv.innerHTML = data.budgets.map(b => `
+          <div style="margin-bottom:0.9rem;">
+            <div style="display:flex; justify-content:space-between;">
+              <strong>${b.category}</strong>
+              <span>$${b.spent.toFixed(2)} / $${b.monthly_limit.toFixed(2)} <span class="badge ${b.status}">${b.status} (${b.percent}%)</span></span>
             </div>
+            <div class="bar-bg"><div class="bar-fill ${b.status}" style="width:${Math.min(b.percent, 100)}%"></div></div>
           </div>
-          <p style="white-space:pre-wrap;color:var(--muted)">${escapeHtml(n.content)}</p>
-          <div class="actions">
-            <button class="secondary" onclick="togglePin(${n.id}, ${n.pinned})">${n.pinned ? 'Unpin' : 'Pin'}</button>
-            <button class="secondary" onclick='editNote(${JSON.stringify(n)})'>Edit</button>
-            <button class="secondary" onclick='exportTxt(${JSON.stringify(n)})'>Export .txt</button>
-            <button class="danger" onclick="deleteNote(${n.id})">Delete</button>
-          </div>
-        </div>`;
-    });
-  }
+        `).join("");
+      }
 
-  async function saveNote() {
-    const id = document.getElementById('editId').value;
-    const payload = {
-      title: document.getElementById('noteTitle').value,
-      category: document.getElementById('noteCategory').value,
-      priority: document.getElementById('notePriority').value,
-      content: document.getElementById('noteContent').value
-    };
-    await fetch(id ? `/api/notes/${id}` : '/api/notes', {
-      method: id ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    resetForm();
-    loadNotes();
-  }
+      document.getElementById("expenseTable").innerHTML = cachedExpenses.map(e => `
+        <tr>
+          <td>${e.date}</td>
+          <td>${e.title}</td>
+          <td>${e.category}</td>
+          <td><strong>$${Number(e.amount).toFixed(2)}</strong></td>
+          <td><button class="btn btn-danger" onclick="deleteExpense(${e.id})">✕</button></td>
+        </tr>
+      `).join("");
+    }
 
-  function editNote(n) {
-    document.getElementById('formHeading').innerText = 'Edit Note';
-    document.getElementById('editId').value = n.id;
-    document.getElementById('noteTitle').value = n.title;
-    document.getElementById('noteCategory').value = n.category;
-    document.getElementById('notePriority').value = n.priority;
-    document.getElementById('noteContent').value = n.content;
-    updateCount();
-  }
+    async function addExpense() {
+      const payload = {
+        title: document.getElementById("expTitle").value,
+        amount: document.getElementById("expAmount").value,
+        category: document.getElementById("expCategory").value,
+        date: document.getElementById("expDate").value
+      };
+      const res = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById("expTitle").value = "";
+        document.getElementById("expAmount").value = "";
+        loadDashboard();
+      }
+    }
 
-  async function togglePin(id, current) {
-    await fetch(`/api/notes/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pinned: current ? 0 : 1 })
-    });
-    loadNotes();
-  }
+    async function deleteExpense(id) {
+      await fetch(`/api/expenses/${id}`, { method: "DELETE" });
+      loadDashboard();
+    }
 
-  async function deleteNote(id) {
-    await fetch(`/api/notes/${id}`, { method: 'DELETE' });
-    loadNotes();
-  }
+    async function saveBudget() {
+      const payload = {
+        category: document.getElementById("budCategory").value,
+        monthly_limit: document.getElementById("budLimit").value
+      };
+      const res = await fetch("/api/budgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById("budLimit").value = "";
+        loadDashboard();
+      }
+    }
 
-  function exportTxt(n) {
-    const blob = new Blob([`${n.title} [${n.category} - ${n.priority}]\n\n${n.content}`], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${n.title.replace(/\s+/g, '_')}.txt`;
-    a.click();
-  }
+    function exportCSV() {
+      const rows = [["Date", "Title", "Category", "Amount"], ...cachedExpenses.map(e => [e.date, e.title, e.category, e.amount])];
+      const csv = rows.map(r => r.join(",")).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "expenses.csv";
+      a.click();
+    }
 
-  function resetForm() {
-    document.getElementById('formHeading').innerText = 'Create Note';
-    document.getElementById('editId').value = '';
-    document.getElementById('noteTitle').value = '';
-    document.getElementById('noteContent').value = '';
-    updateCount();
-  }
-
-  function updateCount() {
-    const txt = document.getElementById('noteContent').value.trim();
-    document.getElementById('wordCount').innerText = (txt ? txt.split(/\s+/).length : 0) + ' words';
-  }
-
-  function toggleDark() { document.body.classList.toggle('dark'); }
-  function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-  checkSession();
-</script>
+    checkSession();
+  </script>
 </body>
 </html>
