@@ -1,39 +1,57 @@
+import csv
+import io
 import sqlite3
-import calendar
-from datetime import datetime, timedelta
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, Response, jsonify, render_template, request
 
 app = Flask(__name__)
-DB_NAME = "expenses.db"
+DB_PATH = "planner.db"
+
+GRADE_POINTS = {
+    "A": 4.0,
+    "A-": 3.7,
+    "B+": 3.3,
+    "B": 3.0,
+    "B-": 2.7,
+    "C+": 2.3,
+    "C": 2.0,
+    "D": 1.0,
+    "F": 0.0,
+}
 
 
 def get_db():
-    conn = sqlite3.connect(DB_NAME)
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
     with get_db() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS transactions (
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS courses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL,
                 title TEXT NOT NULL,
-                amount REAL NOT NULL,
-                type TEXT NOT NULL DEFAULT 'expense',
-                category TEXT NOT NULL,
-                payment_method TEXT NOT NULL DEFAULT 'Card',
-                date TEXT NOT NULL,
-                notes TEXT DEFAULT ''
+                credits REAL NOT NULL,
+                target_hours REAL NOT NULL,
+                grade TEXT NOT NULL DEFAULT 'A'
             )
-        """)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS budgets (
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS study_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                category TEXT UNIQUE NOT NULL,
-                monthly_limit REAL NOT NULL
+                course_id INTEGER NOT NULL,
+                topic TEXT NOT NULL,
+                hours REAL NOT NULL,
+                log_date TEXT NOT NULL,
+                FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE CASCADE
             )
-        """)
+            """
+        )
+        conn.commit()
 
 
 @app.route("/")
@@ -41,208 +59,183 @@ def index():
     return render_template("index.html")
 
 
-@app.route("/api/dashboard", methods=["GET"])
-def dashboard():
-    month = request.args.get("month") or datetime.now().strftime("%Y-%m")
-    year, mon = map(int, month.split("-"))
-    days_in_month = calendar.monthrange(year, mon)[1]
-    today = datetime.now()
-    current_day = today.day if (today.year == year and today.month == mon) else days_in_month
-
+@app.route("/api/courses", methods=["GET", "POST"])
+def courses():
     with get_db() as conn:
-        txns = conn.execute(
-            "SELECT * FROM transactions WHERE substr(date, 1, 7) = ? ORDER BY date DESC, id DESC",
-            (month,),
-        ).fetchall()
-        budgets = conn.execute(
-            "SELECT category, monthly_limit FROM budgets"
-        ).fetchall()
+        if request.method == "POST":
+            data = request.get_json(force=True)
+            code = str(data.get("code", "")).strip().upper()
+            title = str(data.get("title", "")).strip()
+            credits = float(data.get("credits", 3))
+            target_hours = float(data.get("target_hours", 20))
+            grade = str(data.get("grade", "A")).strip().upper()
 
-    total_income = round(sum(t["amount"] for t in txns if t["type"] == "income"), 2)
-    total_expense = round(sum(t["amount"] for t in txns if t["type"] == "expense"), 2)
-    net_balance = round(total_income - total_expense, 2)
-    savings_rate = round(((total_income - total_expense) / total_income) * 100, 1) if total_income > 0 else 0.0
+            if not code or not title or credits <= 0 or target_hours <= 0:
+                return jsonify({"error": "Invalid course details"}), 400
+            if grade not in GRADE_POINTS:
+                grade = "A"
 
-    # Category breakdown (expenses only)
-    cat_totals = {}
-    daily_totals = {f"{month}-{str(d).zfill(2)}": 0.0 for d in range(1, days_in_month + 1)}
-
-    for t in txns:
-        if t["type"] == "expense":
-            cat_totals[t["category"]] = round(cat_totals.get(t["category"], 0.0) + t["amount"], 2)
-            if t["date"] in daily_totals:
-                daily_totals[t["date"]] = round(daily_totals[t["date"]] + t["amount"], 2)
-
-    # Smart Budget Alerts
-    budget_status = []
-    total_budget_limit = 0.0
-    for b in budgets:
-        cat = b["category"]
-        limit_val = b["monthly_limit"]
-        total_budget_limit += limit_val
-        spent = cat_totals.get(cat, 0.0)
-        pct = round((spent / limit_val) * 100, 1) if limit_val > 0 else 0
-        status = "Exceeded" if pct >= 100 else ("Warning" if pct >= 80 else "Safe")
-        budget_status.append({
-            "category": cat,
-            "monthly_limit": limit_val,
-            "spent": spent,
-            "remaining": round(limit_val - spent, 2),
-            "percent": pct,
-            "status": status,
-        })
-
-    # Smart Predictive Analytics
-    daily_avg = round(total_expense / max(current_day, 1), 2)
-    projected_spend = round(daily_avg * days_in_month, 2)
-    days_left = max(days_in_month - current_day, 0)
-    remaining_budget = max(round(total_budget_limit - total_expense, 2), 0.0)
-    safe_daily_spend = round(remaining_budget / max(days_left, 1), 2) if total_budget_limit > 0 else 0.0
-
-    # Smart AI-style Insights Generator
-    insights = []
-    if total_expense == 0:
-        insights.append("No expenses recorded for this month yet. Add a transaction or click 'Load Demo Data' to test analytics.")
-    else:
-        top_cat = max(cat_totals.items(), key=lambda x: x[1])
-        top_share = round((top_cat[1] / total_expense) * 100, 1)
-        insights.append(f"Highest spending category is {top_cat[0]} at ${top_cat[1]:.2f} ({top_share}% of total spend).")
-        if total_budget_limit > 0:
-            if projected_spend > total_budget_limit:
-                insights.append(f"Alert: At ${daily_avg:.2f}/day, projected month-end spend (${projected_spend:.2f}) will exceed total budget (${total_budget_limit:.2f}).")
-            else:
-                insights.append(f"On Track: You can safely spend ${safe_daily_spend:.2f}/day for the remaining {days_left} days.")
-        if savings_rate >= 20:
-            insights.append(f"Strong Savings Rate: You are saving {savings_rate}% of your monthly income.")
-        elif total_income > 0 and savings_rate < 10:
-            insights.append(f"Low Savings Margin ({savings_rate}%): Consider trimming discretionary categories.")
-
-    return jsonify({
-        "month": month,
-        "summary": {
-            "total_income": total_income,
-            "total_expense": total_expense,
-            "net_balance": net_balance,
-            "savings_rate": savings_rate,
-            "daily_avg": daily_avg,
-            "projected_spend": projected_spend,
-            "safe_daily_spend": safe_daily_spend,
-            "total_budget": round(total_budget_limit, 2),
-        },
-        "category_breakdown": cat_totals,
-        "daily_series": {
-            "labels": [d[-2:] for d in daily_totals.keys()],
-            "values": list(daily_totals.values()),
-        },
-        "budgets": budget_status,
-        "insights": insights,
-        "transactions": [dict(t) for t in txns],
-    })
-
-
-@app.route("/api/transactions", methods=["POST"])
-def add_transaction():
-    data = request.get_json() or {}
-    title = (data.get("title") or "").strip()
-    tx_type = data.get("type", "expense")
-    category = (data.get("category") or "Food").strip()
-    payment_method = (data.get("payment_method") or "Card").strip()
-    date_str = (data.get("date") or datetime.now().strftime("%Y-%m-%d")).strip()
-    notes = (data.get("notes") or "").strip()
-
-    try:
-        amount = float(data.get("amount", 0))
-    except (ValueError, TypeError):
-        return jsonify({"error": "Invalid amount"}), 400
-
-    if not title or amount <= 0 or tx_type not in ("expense", "income"):
-        return jsonify({"error": "Valid title, type, and positive amount required"}), 400
-
-    with get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO transactions (title, amount, type, category, payment_method, date, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (title, round(amount, 2), tx_type, category, payment_method, date_str, notes),
-        )
-    return jsonify({"message": "Transaction saved"}), 201
-
-
-@app.route("/api/transactions/<int:tx_id>", methods=["DELETE"])
-def delete_transaction(tx_id):
-    with get_db() as conn:
-        conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
-    return jsonify({"message": "Deleted"})
-
-
-@app.route("/api/budgets", methods=["POST"])
-def set_budget():
-    data = request.get_json() or {}
-    category = (data.get("category") or "").strip()
-    try:
-        monthly_limit = float(data.get("monthly_limit", 0))
-    except (ValueError, TypeError):
-        return jsonify({"error": "Invalid limit"}), 400
-
-    if not category or monthly_limit <= 0:
-        return jsonify({"error": "Category and positive limit required"}), 400
-
-    with get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO budgets (category, monthly_limit)
-            VALUES (?, ?)
-            ON CONFLICT(category) DO UPDATE SET monthly_limit = excluded.monthly_limit
-            """,
-            (category, round(monthly_limit, 2)),
-        )
-    return jsonify({"message": "Budget saved"}), 201
-
-
-@app.route("/api/demo", methods=["POST"])
-def load_demo():
-    month = (request.get_json() or {}).get("month") or datetime.now().strftime("%Y-%m")
-    sample_budgets = [
-        ("Food", 600.0),
-        ("Transport", 250.0),
-        ("Utilities", 300.0),
-        ("Shopping", 400.0),
-        ("Entertainment", 200.0),
-    ]
-    sample_txns = [
-        ("Monthly Salary", 4200.00, "income", "Salary", "Bank Transfer", f"{month}-01", "Primary payroll"),
-        ("Freelance UI Audit", 650.00, "income", "Freelance", "Bank Transfer", f"{month}-05", "Client milestone"),
-        ("Whole Foods Groceries", 185.40, "expense", "Food", "Card", f"{month}-02", "Weekly groceries"),
-        ("Electric & Fiber Internet", 210.00, "expense", "Utilities", "Auto-Debit", f"{month}-03", "Monthly bills"),
-        ("Metro Pass & Fuel", 145.00, "expense", "Transport", "Card", f"{month}-04", "Commute"),
-        ("Wireless Headphones", 340.00, "expense", "Shopping", "Card", f"{month}-06", "Tech upgrade"),
-        ("Coffee & Team Lunch", 112.50, "expense", "Food", "Apple Pay", f"{month}-07", "Client lunch"),
-        ("Cinema & Concert Tickets", 195.00, "expense", "Entertainment", "Card", f"{month}-08", "Weekend"),
-        ("Organic Market & Dining", 240.00, "expense", "Food", "Card", f"{month}-10", "Dinner"),
-        ("Cloud Server & SaaS Tools", 89.00, "expense", "Utilities", "Card", f"{month}-12", "AWS + GitHub"),
-    ]
-    with get_db() as conn:
-        conn.execute("DELETE FROM transactions WHERE substr(date, 1, 7) = ?", (month,))
-        for cat, lim in sample_budgets:
-            conn.execute(
+            cur = conn.execute(
                 """
-                INSERT INTO budgets (category, monthly_limit) VALUES (?, ?)
-                ON CONFLICT(category) DO UPDATE SET monthly_limit = excluded.monthly_limit
+                INSERT INTO courses (code, title, credits, target_hours, grade)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (cat, lim),
+                (code, title, credits, target_hours, grade),
             )
-        conn.executemany(
+            conn.commit()
+            return jsonify({"id": cur.lastrowid}), 201
+
+        rows = conn.execute(
             """
-            INSERT INTO transactions (title, amount, type, category, payment_method, date, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            sample_txns,
+            SELECT c.*, COALESCE(SUM(s.hours), 0) AS logged_hours
+            FROM courses c
+            LEFT JOIN study_logs s ON s.course_id = c.id
+            GROUP BY c.id
+            ORDER BY c.id DESC
+            """
+        ).fetchall()
+        return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/courses/<int:course_id>", methods=["DELETE"])
+def delete_course(course_id):
+    with get_db() as conn:
+        conn.execute("DELETE FROM study_logs WHERE course_id = ?", (course_id,))
+        conn.execute("DELETE FROM courses WHERE id = ?", (course_id,))
+        conn.commit()
+    return jsonify({"status": "deleted"})
+
+
+@app.route("/api/logs", methods=["GET", "POST"])
+def study_logs():
+    with get_db() as conn:
+        if request.method == "POST":
+            data = request.get_json(force=True)
+            course_id = int(data.get("course_id", 0))
+            topic = str(data.get("topic", "")).strip()
+            hours = float(data.get("hours", 0))
+            log_date = str(data.get("log_date", "")).strip()
+
+            if course_id <= 0 or not topic or hours <= 0 or not log_date:
+                return jsonify({"error": "Invalid study log details"}), 400
+
+            course = conn.execute("SELECT id FROM courses WHERE id = ?", (course_id,)).fetchone()
+            if not course:
+                return jsonify({"error": "Course not found"}), 404
+
+            cur = conn.execute(
+                """
+                INSERT INTO study_logs (course_id, topic, hours, log_date)
+                VALUES (?, ?, ?, ?)
+                """,
+                (course_id, topic, hours, log_date),
+            )
+            conn.commit()
+            return jsonify({"id": cur.lastrowid}), 201
+
+        rows = conn.execute(
+            """
+            SELECT s.id, s.course_id, c.code, c.title, s.topic, s.hours, s.log_date
+            FROM study_logs s
+            JOIN courses c ON c.id = s.course_id
+            ORDER BY s.log_date DESC, s.id DESC
+            """
+        ).fetchall()
+        return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/logs/<int:log_id>", methods=["DELETE"])
+def delete_log(log_id):
+    with get_db() as conn:
+        conn.execute("DELETE FROM study_logs WHERE id = ?", (log_id,))
+        conn.commit()
+    return jsonify({"status": "deleted"})
+
+
+@app.route("/api/dashboard")
+def dashboard():
+    with get_db() as conn:
+        courses_rows = conn.execute(
+            """
+            SELECT c.*, COALESCE(SUM(s.hours), 0) AS logged_hours
+            FROM courses c
+            LEFT JOIN study_logs s ON s.course_id = c.id
+            GROUP BY c.id
+            ORDER BY c.id ASC
+            """
+        ).fetchall()
+
+        total_credits = 0.0
+        quality_points = 0.0
+        total_target_hours = 0.0
+        total_logged_hours = 0.0
+        labels = []
+        logged_series = []
+        target_series = []
+
+        for c in courses_rows:
+            credits = float(c["credits"])
+            logged = float(c["logged_hours"])
+            target = float(c["target_hours"])
+            gp = GRADE_POINTS.get(c["grade"], 4.0)
+
+            total_credits += credits
+            quality_points += credits * gp
+            total_target_hours += target
+            total_logged_hours += logged
+
+            labels.append(c["code"])
+            logged_series.append(round(logged, 2))
+            target_series.append(round(target, 2))
+
+        gpa = round(quality_points / total_credits, 2) if total_credits > 0 else 0.0
+        completion_pct = (
+            round((total_logged_hours / total_target_hours) * 100, 1)
+            if total_target_hours > 0
+            else 0.0
         )
-    return jsonify({"message": "Demo data loaded"}), 201
+
+        return jsonify(
+            {
+                "gpa": gpa,
+                "total_credits": total_credits,
+                "total_logged_hours": round(total_logged_hours, 2),
+                "total_target_hours": round(total_target_hours, 2),
+                "completion_pct": completion_pct,
+                "chart": {
+                    "labels": labels,
+                    "logged": logged_series,
+                    "target": target_series,
+                },
+            }
+        )
 
 
-init_db()
+@app.route("/api/export")
+def export_csv():
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT s.log_date, c.code, c.title, s.topic, s.hours, c.grade
+            FROM study_logs s
+            JOIN courses c ON c.id = s.course_id
+            ORDER BY s.log_date DESC
+            """
+        ).fetchall()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Date", "Course Code", "Course Title", "Topic", "Hours", "Target Grade"])
+    for r in rows:
+        writer.writerow([r["log_date"], r["code"], r["title"], r["topic"], r["hours"], r["grade"]])
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=study_plan_report.csv"},
+    )
+
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    init_db()
+    app.run(host="0.0.0.0", port=5000)
